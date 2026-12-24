@@ -1,0 +1,64 @@
+# Throwaway MySQL servers for the integration tests. The password below is a
+# synthetic value for these local containers only.
+#
+# Run everything inside Docker:
+#   docker compose -f test/integration/docker-compose.yml run --rm tests
+#   docker compose -f test/integration/docker-compose.yml down -v
+#
+# The servers are also published on 127.0.0.1 (ports 33057, 33080, 33084) so
+# you can point a locally built mysqltop at them.
+
+x-mysql: &mysql
+  environment:
+    MYSQL_ROOT_PASSWORD: mysqltop-test
+  healthcheck:
+    test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -pmysqltop-test --silent"]
+    interval: 3s
+    timeout: 3s
+    retries: 40
+
+services:
+  mysql57:
+    <<: *mysql
+    image: mysql:5.7
+    ports: ["127.0.0.1:33057:3306"]
+    volumes: ["sock57:/var/run/mysqld"]
+
+  mysql80:
+    <<: *mysql
+    image: mysql:8.0
+    ports: ["127.0.0.1:33080:3306"]
+    volumes: ["sock80:/var/run/mysqld"]
+
+  mysql84:
+    <<: *mysql
+    image: mysql:8.4
+    ports: ["127.0.0.1:33084:3306"]
+    volumes: ["sock84:/var/run/mysqld"]
+
+  tests:
+    image: golang:1.27
+    working_dir: /src
+    volumes:
+      - ../..:/src:ro
+      # The servers' Unix sockets, for the auth_socket test.
+      - sock57:/sockets/57
+      - sock80:/sockets/80
+      - sock84:/sockets/84
+    environment:
+      MYSQLTOP_TEST_TARGETS: "5.7=mysql57:3306,8.0=mysql80:3306,8.4=mysql84:3306"
+      MYSQLTOP_TEST_PASSWORD: mysqltop-test
+      MYSQLTOP_TEST_SOCKETS: "5.7=/sockets/57/mysqld.sock,8.0=/sockets/80/mysqld.sock,8.4=/sockets/84/mysqld.sock"
+      GOCACHE: /tmp/gocache
+      GOMODCACHE: /tmp/gomod
+      GOFLAGS: -buildvcs=false
+    command: go test -tags integration -count=1 -v ./test/integration/
+    depends_on:
+      mysql57: { condition: service_healthy }
+      mysql80: { condition: service_healthy }
+      mysql84: { condition: service_healthy }
+
+volumes:
+  sock57:
+  sock80:
+  sock84:

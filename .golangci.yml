@@ -1,0 +1,24 @@
+version: "2"
+
+run:
+  build-tags:
+    - integration
+
+linters:
+  default: standard
+  enable:
+    - misspell
+    - unconvert
+    - bodyclose
+    - sqlclosecheck
+    - rowserrcheck
+  exclusions:
+    presets:
+      # Unchecked errors from Close and from printing to stderr. Every Close
+      # here is on something only read from, where the error says nothing
+      # the caller can act on.
+      - std-error-handling
+
+formatters:
+  enable:
+    - gofmt
